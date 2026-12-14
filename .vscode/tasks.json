@@ -1,0 +1,34 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "Abrir app",
+      "detail": "Levanta la app en http://localhost:8000 y la abre en el navegador (Ctrl+Shift+B)",
+      "dependsOn": "Servidor local",
+      "type": "shell",
+      "command": "xdg-open http://localhost:8000",
+      "windows": { "command": "start http://localhost:8000" },
+      "osx": { "command": "open http://localhost:8000" },
+      "presentation": { "reveal": "silent" },
+      "problemMatcher": [],
+      "group": { "kind": "build", "isDefault": true }
+    },
+    {
+      "label": "Servidor local",
+      "type": "shell",
+      "command": "python3 -u -m http.server 8000",
+      "windows": { "command": "python -u -m http.server 8000" },
+      "isBackground": true,
+      "presentation": { "reveal": "silent", "panel": "dedicated" },
+      "problemMatcher": {
+        "owner": "servidor",
+        "pattern": { "regexp": "^__nunca__$" },
+        "background": {
+          "activeBegins": true,
+          "beginsPattern": "Serving HTTP|address already in use|Address already in use|Errno 98|WinError 10048",
+          "endsPattern": "Serving HTTP|address already in use|Address already in use|Errno 98|WinError 10048"
+        }
+      }
+    }
+  ]
+}

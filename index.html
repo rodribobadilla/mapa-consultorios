@@ -1,0 +1,874 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#0f6e6e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>Mapa de consultorios</title>
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-title" content="Consultorios">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<link rel="stylesheet" href="https://unpkg.com/leaflet@1.9.4/dist/leaflet.css">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<style>
+:root{
+  --brand:#0f6e6e;--brand2:#0b5555;--accent:#ff7a1a;
+  --bg:#ffffff;--bg2:#f3f6f6;--ink:#12201f;--mute:#5b6b6a;--line:#dfe6e5;
+  --shadow:0 6px 24px rgba(10,30,30,.18);
+  --safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);
+}
+@media (prefers-color-scheme:dark){:root{--bg:#121a1a;--bg2:#1b2626;--ink:#e8f0ef;--mute:#9db0ae;--line:#2a3838;--shadow:0 6px 24px rgba(0,0,0,.5)}}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%;margin:0}
+body{font:15px/1.45 Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;color:var(--ink);background:var(--bg);overflow:hidden}
+button,input,select,textarea{font:inherit;color:inherit}
+input,select,textarea{font-size:16px}
+button{cursor:pointer}
+.hidden{display:none!important}
+#map{position:fixed;inset:0;z-index:0;background:#dde5e4}
+
+/* Barra superior */
+#top{position:fixed;z-index:500;left:0;right:0;top:0;padding:calc(10px + var(--safe-t)) 10px 0;display:flex;flex-direction:column;gap:8px;pointer-events:none}
+#top>*{pointer-events:auto}
+.bar{display:flex;gap:8px;align-items:center}
+.search{flex:1;position:relative}
+.search input{width:100%;height:46px;border:0;border-radius:23px;padding:0 16px 0 44px;background:var(--bg);box-shadow:var(--shadow);outline:none}
+.search input:focus{box-shadow:var(--shadow),0 0 0 2px var(--brand)}
+.search svg{position:absolute;left:15px;top:13px;opacity:.55}
+#results{position:absolute;top:52px;left:0;right:0;background:var(--bg);border-radius:14px;box-shadow:var(--shadow);max-height:60vh;overflow:auto;padding:6px 0}
+#results button{display:block;width:100%;text-align:left;border:0;background:none;padding:10px 16px}
+#results button:hover,#results button:focus{background:var(--bg2);outline:none}
+#results small{display:block;color:var(--mute)}
+#results .sec{padding:6px 16px 2px;font-size:12px;color:var(--mute);font-weight:600}
+.round{width:46px;height:46px;border-radius:23px;border:0;background:var(--bg);box-shadow:var(--shadow);display:grid;place-items:center;flex:none}
+.round:focus-visible,.btn:focus-visible,.chip:focus-visible{outline:2px solid var(--brand);outline-offset:2px}
+.chips{display:flex;gap:6px;overflow-x:auto;scrollbar-width:none;padding-bottom:4px}
+.chips::-webkit-scrollbar{display:none}
+.chip{flex:none;height:34px;border-radius:17px;border:0;padding:0 12px;background:var(--bg);box-shadow:0 2px 8px rgba(0,0,0,.15);display:flex;align-items:center;gap:6px;font-size:13px;font-weight:500;white-space:nowrap}
+.chip.on{background:var(--ink);color:var(--bg)}
+.dot{width:10px;height:10px;border-radius:50%;flex:none;border:1.5px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.15)}
+.chip .n{opacity:.6;font-weight:400}
+
+/* Botones flotantes */
+#fabs{position:fixed;z-index:500;right:12px;bottom:calc(18px + var(--safe-b));display:flex;flex-direction:column;gap:10px}
+#fab-add{background:var(--brand);color:#fff;width:56px;height:56px;border-radius:28px}
+#stats{position:fixed;z-index:500;left:12px;bottom:calc(18px + var(--safe-b));background:var(--bg);box-shadow:var(--shadow);border-radius:14px;padding:8px 12px;font-size:13px;border:0;text-align:left}
+#stats b{font-size:18px}
+#stats .barra{height:5px;background:var(--bg2);border-radius:3px;margin-top:5px;overflow:hidden;width:150px}
+#stats .barra i{display:block;height:100%;background:var(--brand)}
+
+/* Aviso de modo agregar */
+#addhint{position:fixed;z-index:600;left:50%;transform:translateX(-50%);bottom:calc(90px + var(--safe-b));background:var(--ink);color:var(--bg);padding:10px 14px;border-radius:12px;display:flex;gap:10px;align-items:center;box-shadow:var(--shadow);width:max-content;max-width:calc(100% - 24px)}
+#addhint button{border:0;border-radius:8px;padding:8px 10px;background:rgba(255,255,255,.18);color:inherit}
+
+/* Panel lateral / hoja inferior */
+.sheet{position:fixed;z-index:700;background:var(--bg);box-shadow:var(--shadow);display:flex;flex-direction:column;
+  left:0;right:0;bottom:0;max-height:88vh;height:88vh;border-radius:18px 18px 0 0;transform:translateY(105%);transition:transform .25s ease}
+.sheet.open{transform:none}
+@media (min-width:900px){
+  .sheet{top:0;bottom:0;height:auto;max-height:none;width:430px;border-radius:0;transform:translateX(105%)}
+  #panel{right:0;left:auto}
+  #lista{left:0;right:auto;transform:translateX(-105%)}
+  .sheet.open{transform:none}
+  #top{left:0;right:0}
+  body.lista-open #top{left:430px}
+  body.panel-open #top{right:430px}
+  body.panel-open #fabs{right:442px}
+  body.lista-open #stats{left:442px}
+}
+@media (prefers-reduced-motion:reduce){.sheet{transition:none}}
+.sh-head{padding:14px 16px 10px;border-bottom:1px solid var(--line);display:flex;gap:10px;align-items:flex-start}
+.sh-head h2{margin:0;font-size:20px;line-height:1.2;flex:1}
+.sh-head .sub{color:var(--mute);font-size:13px;margin-top:3px}
+.x{border:0;background:var(--bg2);width:40px;height:40px;border-radius:20px;flex:none;display:grid;place-items:center}
+.sh-body{overflow:auto;padding:12px 16px calc(24px + var(--safe-b));flex:1;-webkit-overflow-scrolling:touch}
+.grab{width:40px;height:5px;border-radius:3px;background:var(--line);margin:8px auto 0}
+@media (min-width:900px){.grab{display:none}}
+
+.estados{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 12px}
+.estados button{border:1.5px solid var(--line);background:var(--bg);border-radius:18px;padding:7px 11px;font-size:13px;display:flex;gap:6px;align-items:center;min-height:36px}
+.estados button.on{border-color:var(--c);background:var(--c);color:#fff;font-weight:600}
+.acciones{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;margin-bottom:14px}
+.btn{border:0;border-radius:12px;padding:10px 8px;min-height:44px;background:var(--bg2);font-weight:600;font-size:13px;display:flex;align-items:center;justify-content:center;gap:6px;text-decoration:none;color:inherit;text-align:center}
+.btn.pri{background:var(--brand);color:#fff}
+.btn.warn{background:#c62828;color:#fff}
+fieldset{border:0;margin:0 0 14px;padding:0}
+legend{font-weight:700;font-size:13px;color:var(--brand);margin-bottom:6px;padding:0}
+@media (prefers-color-scheme:dark){legend{color:#5cc7c0}}
+.f{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.f .full{grid-column:1/-1}
+.f.tres{grid-template-columns:repeat(3,minmax(0,1fr))}
+label.fl{display:flex;flex-direction:column;gap:3px;font-size:12px;color:var(--mute);font-weight:500}
+label.fl input,label.fl select,label.fl textarea{border:1.5px solid var(--line);border-radius:10px;padding:9px 10px;background:var(--bg);outline:none;width:100%}
+label.fl input:focus,label.fl select:focus,label.fl textarea:focus{border-color:var(--brand)}
+textarea{resize:vertical;min-height:90px}
+.saved{font-size:12px;color:var(--mute);min-height:18px}
+.visit{border-left:3px solid var(--brand);padding:6px 0 6px 10px;margin:8px 0}
+.visit .meta{font-size:12px;color:var(--mute)}
+.meta-foot{font-size:12px;color:var(--mute);margin-top:14px}
+
+/* Lista */
+.lst-tools{display:flex;gap:8px;padding:10px 16px;border-bottom:1px solid var(--line);align-items:center}
+.lst-tools select{border:1.5px solid var(--line);border-radius:10px;padding:8px;background:var(--bg)}
+.item{display:flex;gap:10px;align-items:flex-start;width:100%;border:0;background:none;text-align:left;padding:11px 16px;border-bottom:1px solid var(--line)}
+.item:hover{background:var(--bg2)}
+.item .dot{margin-top:5px;width:12px;height:12px}
+.item b{display:block}
+.item small{color:var(--mute);display:block}
+.item .dist{margin-left:auto;font-size:12px;color:var(--mute);white-space:nowrap}
+.empty{padding:30px 16px;color:var(--mute);text-align:center}
+
+/* Modales */
+.modal{position:fixed;inset:0;z-index:900;background:rgba(0,0,0,.45);display:grid;place-items:center;padding:16px}
+.box{background:var(--bg);border-radius:16px;box-shadow:var(--shadow);width:100%;max-width:420px;padding:18px;max-height:90vh;overflow:auto}
+.box h3{margin:0 0 10px;font-size:18px}
+.box p{margin:0 0 12px;color:var(--mute)}
+.box .row{display:flex;gap:8px;justify-content:flex-end;margin-top:14px;flex-wrap:wrap}
+.box .row .btn{padding:10px 16px}
+.box label.fl{margin-bottom:10px}
+.err{color:#c62828;font-size:13px;min-height:18px}
+
+/* Login */
+#login{position:fixed;inset:0;z-index:950;background:var(--brand);display:grid;place-items:center;padding:16px}
+#login .box{max-width:380px}
+#login .logo{display:flex;gap:10px;align-items:center;margin-bottom:8px}
+.tabs{display:flex;gap:6px;margin-bottom:12px}
+.tabs button{flex:1;border:0;padding:9px;border-radius:10px;background:var(--bg2)}
+.tabs button.on{background:var(--ink);color:var(--bg)}
+
+#toast{position:fixed;z-index:1000;left:50%;top:calc(70px + var(--safe-t));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;box-shadow:var(--shadow);font-size:14px;max-width:calc(100% - 24px);opacity:0;pointer-events:none;transition:opacity .2s}
+#toast.show{opacity:1}
+
+/* Menú */
+#menu{position:fixed;z-index:800;top:calc(62px + var(--safe-t));right:10px;background:var(--bg);border-radius:14px;box-shadow:var(--shadow);min-width:250px;padding:6px 0}
+#menu button,#menu .who{display:flex;width:100%;border:0;background:none;padding:12px 16px;text-align:left;gap:10px;align-items:center}
+#menu button:hover{background:var(--bg2)}
+#menu .who{color:var(--mute);font-size:13px;border-bottom:1px solid var(--line);flex-direction:column;align-items:flex-start;gap:0}
+#menu .who b{color:var(--ink);font-size:15px}
+
+.leaflet-tooltip.lbl{background:var(--bg);color:var(--ink);border:0;box-shadow:0 2px 6px rgba(0,0,0,.25);font:600 12px Inter,system-ui,sans-serif;padding:3px 7px;border-radius:6px}
+.leaflet-tooltip.lbl::before{display:none}
+.me-dot{width:18px;height:18px;border-radius:50%;background:#1a73e8;border:3px solid #fff;box-shadow:0 0 0 6px rgba(26,115,232,.25)}
+.leaflet-control-attribution{font-size:10px}
+.leaflet-top.leaflet-right{top:calc(108px + var(--safe-t))}
+</style>
+</head>
+<body>
+
+<div id="map" role="application" aria-label="Mapa de consultorios odontológicos"></div>
+
+<div id="top">
+  <div class="bar">
+    <button class="round" id="btn-lista" title="Lista de consultorios" aria-label="Lista">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"/></svg>
+    </button>
+    <div class="search">
+      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+      <input id="q" type="search" placeholder="Buscar consultorio, calle o ciudad" autocomplete="off" aria-label="Buscar">
+      <div id="results" class="hidden"></div>
+    </div>
+    <button class="round" id="btn-menu" title="Menú" aria-label="Menú">
+      <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="8" r="4"/><path d="M4 21c1.5-4 4.5-6 8-6s6.5 2 8 6"/></svg>
+    </button>
+  </div>
+  <div class="chips" id="filtros"></div>
+</div>
+
+<div id="fabs">
+  <button class="round" id="btn-import" title="Buscar consultorios en esta zona" aria-label="Importar consultorios de esta zona">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12m0 0-4-4m4 4 4-4M4 17v3h16v-3"/></svg>
+  </button>
+  <button class="round" id="btn-gps" title="Mi ubicación" aria-label="Mi ubicación">
+    <svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><circle cx="12" cy="12" r="3.5"/><path d="M12 2v3m0 14v3M2 12h3m14 0h3"/><circle cx="12" cy="12" r="7"/></svg>
+  </button>
+  <button class="round" id="fab-add" title="Agregar consultorio" aria-label="Agregar consultorio">
+    <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</div>
+
+<button id="stats" aria-label="Ver progreso"></button>
+
+<div id="addhint" class="hidden">
+  <span>Tocá el mapa donde está el consultorio</span>
+  <button id="add-here">Usar mi ubicación</button>
+  <button id="add-cancel">Cancelar</button>
+</div>
+
+<section class="sheet" id="lista" aria-label="Lista de consultorios">
+  <div class="grab"></div>
+  <div class="sh-head">
+    <div style="flex:1"><h2>Consultorios</h2><div class="sub" id="lst-sub"></div></div>
+    <button class="x" data-close="lista" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="lst-tools">
+    <label for="orden" style="font-size:13px;color:var(--mute)">Ordenar</label>
+    <select id="orden">
+      <option value="dist">Más cerca</option>
+      <option value="nombre">Nombre</option>
+      <option value="reciente">Última actividad</option>
+      <option value="proxima">Próxima acción</option>
+    </select>
+  </div>
+  <div class="sh-body" id="lst" style="padding:0"></div>
+</section>
+
+<section class="sheet" id="panel" aria-label="Detalle del consultorio">
+  <div class="grab"></div>
+  <div class="sh-head">
+    <div style="flex:1"><h2 id="p-nombre"></h2><div class="sub" id="p-sub"></div></div>
+    <button class="x" data-close="panel" aria-label="Cerrar">✕</button>
+  </div>
+  <div class="sh-body" id="p-body"></div>
+</section>
+
+<div id="menu" class="hidden"></div>
+<div id="modal-root"></div>
+<div id="toast" role="status"></div>
+
+<div id="login" class="hidden">
+  <form class="box" id="login-form">
+    <div class="logo">
+      <svg width="34" height="34" viewBox="0 0 24 24" fill="none" stroke="#0f6e6e" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 21s-7-6.2-7-11.5A7 7 0 0 1 19 9.5C19 14.8 12 21 12 21z"/><circle cx="12" cy="9.5" r="2.5"/></svg>
+      <h3 style="margin:0">Mapa de consultorios</h3>
+    </div>
+    <div class="tabs"><button type="button" class="on" data-tab="in">Entrar</button><button type="button" data-tab="up">Crear cuenta</button></div>
+    <label class="fl hidden" id="l-nombre">Tu nombre<input id="li-nombre" autocomplete="name"></label>
+    <label class="fl">Email<input id="li-email" type="email" autocomplete="email" required></label>
+    <label class="fl">Contraseña<input id="li-pass" type="password" autocomplete="current-password" required minlength="6"></label>
+    <div class="err" id="li-err"></div>
+    <div class="row"><button class="btn pri" type="submit" id="li-go" style="width:100%">Entrar</button></div>
+  </form>
+</div>
+
+<script src="config.js"></script>
+<script src="https://unpkg.com/leaflet@1.9.4/dist/leaflet.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js"></script>
+<script>
+{
+const CFG = Object.assign({CENTRO:[-38.977,-67.827],ZOOM:14}, window.APP_CONFIG||{});
+const MODO_LOCAL = !(CFG.SUPABASE_URL && CFG.SUPABASE_ANON_KEY);
+
+const ESTADOS = [
+  {id:'pendiente', nombre:'Sin visitar',   c:'#8a9796'},
+  {id:'visitado',  nombre:'Visitado',      c:'#1e6fd9'},
+  {id:'volver',    nombre:'Volver',        c:'#f2a100'},
+  {id:'interesado',nombre:'Interesado',    c:'#ff7a1a'},
+  {id:'demo',      nombre:'Demo agendada', c:'#8e44ad'},
+  {id:'cliente',   nombre:'Cliente',       c:'#1b9e4b'},
+  {id:'no',        nombre:'No interesado', c:'#d32f2f'},
+  {id:'cerrado',   nombre:'Cerrado / no existe', c:'#2b2b2b'},
+];
+const EST = Object.fromEntries(ESTADOS.map(e=>[e.id,e]));
+const RESULTADOS = ['Hablé con el/la odontólogo/a','Hablé con secretaría','No atendieron / cerrado','Dejé folleto / tarjeta','Me pidieron volver','Agendamos demo','Hicimos demo','Cerró venta','No les interesa'];
+const GESTION = ['','Papel / agenda','Excel / planilla','Usa una app','No sabe / no dijo'];
+
+const $ = s => document.querySelector(s);
+const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {get(k,d){try{const v=localStorage.getItem(k);return v==null?d:JSON.parse(v)}catch{return d}}, set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch{}}};
+const uid = () => (crypto.randomUUID ? crypto.randomUUID() : Date.now().toString(36)+Math.random().toString(36).slice(2));
+
+let me = {name:''};
+let store;
+const items = new Map();     // id -> fila
+const markers = new Map();   // id -> marcador
+let openId = null;
+let myPos = null;
+let filtroEstados = new Set(LS.get('mc_filtro', []));
+let soloMios = LS.get('mc_mios', false);
+let addMode = false;
+
+/* ---------- Utilidades ---------- */
+function toast(msg, ms=2600){const t=$('#toast');t.textContent=msg;t.classList.add('show');clearTimeout(t._t);t._t=setTimeout(()=>t.classList.remove('show'),ms)}
+function haversine(a,b){const R=6371e3,r=Math.PI/180;const dLat=(b[0]-a[0])*r,dLng=(b[1]-a[1])*r;const x=Math.sin(dLat/2)**2+Math.cos(a[0]*r)*Math.cos(b[0]*r)*Math.sin(dLng/2)**2;return 2*R*Math.asin(Math.sqrt(x))}
+function fmtDist(m){return m<1000?Math.round(m)+' m':(m/1000).toFixed(m<10000?1:0)+' km'}
+function fmtFecha(iso){if(!iso)return'';const d=new Date(iso);const dias=Math.floor((Date.now()-d)/864e5);const f=d.toLocaleDateString('es-AR',{day:'numeric',month:'short'});return dias<=0?'hoy':dias===1?'ayer':dias<7?`hace ${dias} días`:f}
+function fmtFechaHora(iso){return new Date(iso).toLocaleString('es-AR',{day:'numeric',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit'})}
+function hoyISO(){const d=new Date();return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`}
+
+function modal(html, onMount){
+  const root=$('#modal-root');
+  const wrap=document.createElement('div');wrap.className='modal';wrap.innerHTML=`<div class="box" role="dialog" aria-modal="true">${html}</div>`;
+  root.appendChild(wrap);
+  const close=()=>wrap.remove();
+  wrap.addEventListener('click',e=>{if(e.target===wrap)close()});
+  wrap.addEventListener('keydown',e=>{if(e.key==='Escape')close()});
+  onMount && onMount(wrap.firstElementChild, close);
+  const f=wrap.querySelector('input,select,textarea,button');f&&f.focus();
+  return close;
+}
+function confirmar(titulo, texto, si='Sí', clase='pri'){
+  return new Promise(res=>{modal(`<h3>${esc(titulo)}</h3><p>${esc(texto)}</p><div class="row"><button class="btn" data-a="no">Cancelar</button><button class="btn ${clase}" data-a="si">${esc(si)}</button></div>`,(box,close)=>{
+    box.addEventListener('click',e=>{const a=e.target.closest('[data-a]');if(!a)return;close();res(a.dataset.a==='si')});
+  })});
+}
+
+/* ---------- Almacenamiento ---------- */
+function localStore(){
+  const load=()=>LS.get('mc_data',{consultorios:[],visitas:[]});
+  const save=d=>LS.set('mc_data',d);
+  return {
+    async list(){return load().consultorios},
+    async insert(row){const d=load();const r={id:uid(),created_at:new Date().toISOString(),updated_at:new Date().toISOString(),estado:'pendiente',...row};d.consultorios.push(r);save(d);return r},
+    async insertMany(rows){const d=load();const ext=new Set(d.consultorios.map(c=>c.ext_id).filter(Boolean));const out=[];for(const row of rows){if(row.ext_id&&ext.has(row.ext_id))continue;const r={id:uid(),created_at:new Date().toISOString(),updated_at:new Date().toISOString(),estado:'pendiente',...row};d.consultorios.push(r);out.push(r)}save(d);return out},
+    async update(id,patch){const d=load();const r=d.consultorios.find(c=>c.id===id);if(!r)throw new Error('No encontrado');Object.assign(r,patch,{updated_at:new Date().toISOString()});save(d);return r},
+    async remove(id){const d=load();d.consultorios=d.consultorios.filter(c=>c.id!==id);d.visitas=d.visitas.filter(v=>v.consultorio_id!==id);save(d)},
+    async visits(id){return load().visitas.filter(v=>v.consultorio_id===id).sort((a,b)=>b.fecha.localeCompare(a.fecha))},
+    async addVisit(v){const d=load();const r={id:uid(),fecha:new Date().toISOString(),...v};d.visitas.push(r);save(d);return r},
+    async allVisits(){return load().visitas},
+    subscribe(){},
+  };
+}
+function supaStore(sb){
+  const chk=({data,error})=>{if(error)throw error;return data};
+  return {
+    async list(){let all=[],from=0;for(;;){const d=chk(await sb.from('consultorios').select('*').range(from,from+999));all=all.concat(d);if(d.length<1000)break;from+=1000}return all},
+    async insert(row){return chk(await sb.from('consultorios').insert(row).select().single())},
+    async insertMany(rows){if(!rows.length)return[];return chk(await sb.from('consultorios').upsert(rows,{onConflict:'ext_id',ignoreDuplicates:true}).select())},
+    async update(id,patch){return chk(await sb.from('consultorios').update(patch).eq('id',id).select().single())},
+    async remove(id){chk(await sb.from('consultorios').delete().eq('id',id))},
+    async visits(id){return chk(await sb.from('visitas').select('*').eq('consultorio_id',id).order('fecha',{ascending:false}))},
+    async addVisit(v){return chk(await sb.from('visitas').insert(v).select().single())},
+    async allVisits(){let all=[],from=0;for(;;){const d=chk(await sb.from('visitas').select('*').range(from,from+999));all=all.concat(d);if(d.length<1000)break;from+=1000}return all},
+    subscribe(cb){sb.channel('cambios')
+      .on('postgres_changes',{event:'*',schema:'public',table:'consultorios'},p=>cb('consultorios',p))
+      .on('postgres_changes',{event:'INSERT',schema:'public',table:'visitas'},p=>cb('visitas',p))
+      .subscribe()},
+  };
+}
+
+/* ---------- Mapa ---------- */
+const map = L.map('map',{zoomControl:false,attributionControl:true}).setView(LS.get('mc_view',null)?.c||CFG.CENTRO, LS.get('mc_view',null)?.z||CFG.ZOOM);
+const calles = L.tileLayer('https://tile.openstreetmap.org/{z}/{x}/{y}.png',{maxZoom:19,attribution:'© OpenStreetMap'});
+const satelite = L.tileLayer('https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}',{maxZoom:19,attribution:'© Esri'});
+calles.addTo(map);
+L.control.layers({'Calles':calles,'Satélite':satelite},null,{position:'topright'}).addTo(map);
+map.on('moveend',()=>{const c=map.getCenter();LS.set('mc_view',{c:[c.lat,c.lng],z:map.getZoom()});updateLabels()});
+let meMarker=null, meCircle=null;
+
+function visible(r){
+  if(filtroEstados.size && !filtroEstados.has(r.estado||'pendiente')) return false;
+  if(soloMios && r.asignado_a && r.asignado_a!==me.name) return false;
+  if(soloMios && !r.asignado_a) return false;
+  return true;
+}
+function drawMarker(r){
+  let m=markers.get(r.id);
+  const e=EST[r.estado]||EST.pendiente;
+  const sel=r.id===openId;
+  const style={radius:sel?12:9,color:'#fff',weight:sel?3:2,fillColor:e.c,fillOpacity:1};
+  if(!m){
+    m=L.circleMarker([r.lat,r.lng],style);
+    m.on('click',()=>abrir(r.id));
+    m.bindTooltip('',{className:'lbl',direction:'top',offset:[0,-8]});
+    markers.set(r.id,m);
+  } else { m.setLatLng([r.lat,r.lng]); m.setStyle(style); }
+  m.setTooltipContent(esc(r.nombre||'Consultorio'));
+  if(visible(r)){ if(!map.hasLayer(m)) m.addTo(map); if(sel) m.bringToFront(); }
+  else if(map.hasLayer(m)) map.removeLayer(m);
+}
+let labelsOn=null;
+function updateLabels(){
+  const on=map.getZoom()>=16;
+  if(on===labelsOn)return;labelsOn=on;
+  for(const m of markers.values()){const t=m.getTooltip();if(!t)continue;t.options.permanent=on;m.unbindTooltip();m.bindTooltip(t._content||'',{className:'lbl',direction:'top',offset:[0,-8],permanent:on});}
+}
+function redrawAll(){for(const r of items.values())drawMarker(r);for(const [id,m] of markers)if(!items.has(id)){map.removeLayer(m);markers.delete(id)}labelsOn=null;updateLabels();renderFiltros();renderStats();if($('#lista').classList.contains('open'))renderLista()}
+
+function upsertLocal(r){items.set(r.id,r);drawMarker(r)}
+
+/* ---------- Filtros y estadísticas ---------- */
+function renderFiltros(){
+  const cnt={};for(const r of items.values()){const k=r.estado||'pendiente';cnt[k]=(cnt[k]||0)+1}
+  $('#filtros').innerHTML =
+    `<button class="chip ${filtroEstados.size===0&&!soloMios?'on':''}" data-f="todos">Todos <span class="n">${items.size}</span></button>`+
+    `<button class="chip ${soloMios?'on':''}" data-f="mios">Asignados a mí</button>`+
+    ESTADOS.map(e=>`<button class="chip ${filtroEstados.has(e.id)?'on':''}" data-f="${e.id}"><span class="dot" style="background:${e.c}"></span>${esc(e.nombre)} <span class="n">${cnt[e.id]||0}</span></button>`).join('');
+}
+$('#filtros').addEventListener('click',e=>{
+  const b=e.target.closest('[data-f]');if(!b)return;const f=b.dataset.f;
+  if(f==='todos'){filtroEstados.clear();soloMios=false}
+  else if(f==='mios')soloMios=!soloMios;
+  else filtroEstados.has(f)?filtroEstados.delete(f):filtroEstados.add(f);
+  LS.set('mc_filtro',[...filtroEstados]);LS.set('mc_mios',soloMios);
+  redrawAll();
+});
+function renderStats(){
+  const tot=[...items.values()].filter(r=>r.estado!=='cerrado').length;
+  const vis=[...items.values()].filter(r=>r.estado&&r.estado!=='pendiente'&&r.estado!=='cerrado').length;
+  const pct=tot?Math.round(vis/tot*100):0;
+  $('#stats').innerHTML=`<b>${vis}</b> de ${tot} visitados<div class="barra"><i style="width:${pct}%"></i></div>`;
+}
+$('#stats').addEventListener('click',verResumen);
+
+/* ---------- Panel de detalle ---------- */
+function setOpen(sheet,on){$('#'+sheet).classList.toggle('open',on);document.body.classList.toggle(sheet+'-open',on)}
+document.addEventListener('click',e=>{const c=e.target.closest('[data-close]');if(!c)return;const s=c.dataset.close;setOpen(s,false);if(s==='panel'){const prev=openId;openId=null;if(prev&&items.has(prev))drawMarker(items.get(prev))}});
+
+function campo(k,label,tipo='text',extra=''){
+  const r=items.get(openId)||{};const v=r[k]??'';
+  if(tipo==='textarea')return `<label class="fl full">${label}<textarea data-k="${k}" ${extra}>${esc(v)}</textarea></label>`;
+  if(tipo==='select')return `<label class="fl ${extra}">${label}<select data-k="${k}">${GESTION.map(g=>`<option ${g===v?'selected':''} value="${esc(g)}">${g||'—'}</option>`).join('')}</select></label>`;
+  return `<label class="fl ${extra}">${label}<input data-k="${k}" type="${tipo}" value="${esc(v)}" ${tipo==='number'?'min="0" inputmode="numeric"':''}></label>`;
+}
+
+async function abrir(id, centrar=false){
+  const prev=openId;openId=id;
+  if(prev&&items.has(prev))drawMarker(items.get(prev));
+  const r=items.get(id);if(!r)return;
+  drawMarker(r);
+  if(centrar)map.setView([r.lat,r.lng],Math.max(map.getZoom(),16));
+  if(window.innerWidth<900)setOpen('lista',false);
+  renderPanel();
+  setOpen('panel',true);
+  $('#p-body').scrollTop=0;
+  cargarVisitas(id);
+}
+function renderHead(){
+  const r=items.get(openId);if(!r)return;
+  $('#p-nombre').textContent=r.nombre||'Consultorio';
+  const partes=[r.direccion,r.localidad].filter(Boolean).join(', ');
+  const d=myPos?' · a '+fmtDist(haversine(myPos,[r.lat,r.lng])):'';
+  $('#p-sub').textContent=(partes||'Sin dirección')+d;
+}
+function renderPanel(){
+  const r=items.get(openId);if(!r)return;
+  renderHead();
+  const tel=(r.telefono||'').replace(/[^\d+]/g,'');
+  $('#p-body').innerHTML=`
+    <div class="estados" id="p-estados">${ESTADOS.map(e=>`<button data-e="${e.id}" style="--c:${e.c}" class="${(r.estado||'pendiente')===e.id?'on':''}"><span class="dot" style="background:${e.c}"></span>${esc(e.nombre)}</button>`).join('')}</div>
+    <div class="acciones">
+      <button class="btn pri" id="p-visita">✓ Registrar visita</button>
+      <a class="btn" target="_blank" rel="noopener" href="https://www.google.com/maps/dir/?api=1&destination=${r.lat},${r.lng}">Cómo llegar</a>
+      ${tel?`<a class="btn" href="tel:${esc(tel)}">Llamar</a>`:`<a class="btn" target="_blank" rel="noopener" href="https://www.google.com/search?q=${encodeURIComponent((r.nombre||'')+' '+(r.localidad||''))}">Buscar en Google</a>`}
+    </div>
+    <div class="saved" id="p-saved"></div>
+    <fieldset><legend>Datos</legend><div class="f">
+      ${campo('nombre','Nombre','text','full')}
+      ${campo('direccion','Dirección / entre calles','text','full')}
+      ${campo('localidad','Localidad')}
+      ${campo('telefono','Teléfono','tel')}
+      ${campo('email','Email','email')}
+      ${campo('web','Web / Instagram')}
+    </div></fieldset>
+    <fieldset><legend>Equipo</legend><div class="f tres">
+      ${campo('odontologos','Odontólogos','number')}
+      ${campo('secretarias','Secretarias','number')}
+      ${campo('sillones','Sillones','number')}
+    </div><div class="f" style="margin-top:8px">${campo('especialidades','Especialidades (orto, implantes...)','text','full')}</div></fieldset>
+    <fieldset><legend>Cómo gestionan hoy</legend><div class="f">
+      ${campo('gestion','Agenda / historias clínicas','select')}
+      ${campo('app_actual','¿Qué app usan?')}
+    </div></fieldset>
+    <fieldset><legend>Contactos</legend><div class="f">
+      ${campo('decisor','Quién decide')}
+      ${campo('conocido','Conocido que trabaja ahí')}
+      ${campo('horario','Horario / mejor momento','text','full')}
+    </div></fieldset>
+    <fieldset><legend>Seguimiento</legend><div class="f">
+      ${campo('proxima_accion','Próxima acción','text','full')}
+      ${campo('proxima_fecha','Fecha','date')}
+      <label class="fl">Asignado a<input data-k="asignado_a" list="usuarios" value="${esc(r.asignado_a||'')}"></label>
+    </div></fieldset>
+    <fieldset><legend>Notas</legend><div class="f">${campo('notas','Todo lo que sirva de referencia','textarea','rows="5"')}</div></fieldset>
+    <fieldset><legend>Historial de visitas</legend><div id="p-visitas"><div class="meta">Cargando…</div></div></fieldset>
+    <div class="meta-foot">${r.creado_por?'Cargado por '+esc(r.creado_por)+' · ':''}${r.actualizado_por?'Última edición: '+esc(r.actualizado_por)+' '+esc(fmtFecha(r.updated_at)):''}</div>
+    <div class="acciones" style="margin-top:12px;grid-template-columns:1fr 1fr">
+      <button class="btn" id="p-mover">Mover pin</button>
+      <button class="btn warn" id="p-borrar">Eliminar</button>
+    </div>
+    <datalist id="usuarios">${[...new Set([me.name,...[...items.values()].flatMap(x=>[x.creado_por,x.actualizado_por,x.asignado_a])].filter(Boolean))].map(n=>`<option value="${esc(n)}">`).join('')}</datalist>`;
+}
+
+async function guardar(id,patch,silencioso=false){
+  const s=$('#p-saved');
+  if(s&&id===openId)s.textContent='Guardando…';
+  try{
+    const r=await store.update(id,{...patch,actualizado_por:me.name});
+    upsertLocal(r);renderFiltros();renderStats();
+    if(id===openId){renderHead();if(s)s.textContent='Guardado ✓'}
+    if(!silencioso)return r;
+    return r;
+  }catch(err){console.error(err);if(s)s.textContent='';toast('No se pudo guardar: '+(err.message||err))}
+}
+
+$('#p-body').addEventListener('change',e=>{
+  const el=e.target.closest('[data-k]');if(!el||!openId)return;
+  let v=el.value.trim();
+  if(el.type==='number')v=v===''?null:parseInt(v,10);
+  if(v==='')v=null;
+  guardar(openId,{[el.dataset.k]:v});
+});
+$('#p-body').addEventListener('click',async e=>{
+  const eb=e.target.closest('[data-e]');
+  if(eb){const r=items.get(openId);if(!r)return;
+    document.querySelectorAll('#p-estados button').forEach(b=>b.classList.toggle('on',b===eb));
+    await guardar(openId,{estado:eb.dataset.e});return}
+  if(e.target.closest('#p-visita'))return registrarVisita(openId);
+  if(e.target.closest('#p-borrar')){const r=items.get(openId);
+    if(await confirmar('Eliminar consultorio',`¿Eliminar "${r.nombre}" y todo su historial? No se puede deshacer.`,'Eliminar','warn')){
+      try{await store.remove(r.id);borrarLocal(r.id);setOpen('panel',false);toast('Eliminado')}catch(err){toast('Error: '+err.message)}}
+    return}
+  if(e.target.closest('#p-mover')){
+    const r=items.get(openId),m=markers.get(openId);if(!m)return;
+    toast('Tocá en el mapa la nueva ubicación',4000);
+    if(window.innerWidth<900)setOpen('panel',false);
+    map.once('click',async ev=>{await guardar(r.id,{lat:ev.latlng.lat,lng:ev.latlng.lng});toast('Pin movido');abrir(r.id)});
+  }
+});
+function borrarLocal(id){items.delete(id);const m=markers.get(id);if(m){map.removeLayer(m);markers.delete(id)}if(openId===id)openId=null;renderFiltros();renderStats();if($('#lista').classList.contains('open'))renderLista()}
+
+async function cargarVisitas(id){
+  try{
+    const vs=await store.visits(id);
+    if(id!==openId)return;
+    const el=$('#p-visitas');if(!el)return;
+    el.innerHTML=vs.length?vs.map(v=>`<div class="visit"><div class="meta">${esc(fmtFechaHora(v.fecha))} · ${esc(v.usuario||'')}</div>${v.resultado?`<b>${esc(v.resultado)}</b>`:''}${v.nota?`<div>${esc(v.nota)}</div>`:''}</div>`).join(''):'<div class="meta">Todavía no hay visitas registradas.</div>';
+  }catch(err){const el=$('#p-visitas');if(el)el.innerHTML='<div class="meta">No se pudo cargar el historial.</div>'}
+}
+
+function registrarVisita(id){
+  const r=items.get(id);
+  modal(`<h3>Registrar visita</h3><p>${esc(r.nombre)}</p>
+    <label class="fl">¿Qué pasó?<select id="v-res">${RESULTADOS.map(x=>`<option>${esc(x)}</option>`).join('')}</select></label>
+    <label class="fl">Nota<textarea id="v-nota" rows="4" placeholder="Con quién hablaste, qué dijeron, qué quedó pendiente…"></textarea></label>
+    <label class="fl">Nuevo estado<select id="v-est">${ESTADOS.map(e=>`<option value="${e.id}">${esc(e.nombre)}</option>`).join('')}</select></label>
+    <div class="row"><button class="btn" data-a="no">Cancelar</button><button class="btn pri" data-a="ok">Guardar visita</button></div>`,(box,close)=>{
+      const sugerido={'Agendamos demo':'demo','Hicimos demo':'interesado','Cerró venta':'cliente','No les interesa':'no','Me pidieron volver':'volver','No atendieron / cerrado':'volver'};
+      const sel=box.querySelector('#v-est');
+      sel.value=(r.estado&&r.estado!=='pendiente')?r.estado:'visitado';
+      box.querySelector('#v-res').addEventListener('change',e=>{if(sugerido[e.target.value])sel.value=sugerido[e.target.value]});
+      box.addEventListener('click',async e=>{
+        const a=e.target.closest('[data-a]');if(!a)return;
+        if(a.dataset.a==='no')return close();
+        a.disabled=true;
+        try{
+          await store.addVisit({consultorio_id:id,usuario:me.name,resultado:box.querySelector('#v-res').value,nota:box.querySelector('#v-nota').value.trim()||null});
+          await guardar(id,{estado:sel.value,ultima_visita:new Date().toISOString(),ultima_visita_por:me.name});
+          close();toast('Visita registrada ✓');
+          if(openId===id){renderPanel();cargarVisitas(id)}
+        }catch(err){a.disabled=false;toast('Error: '+(err.message||err))}
+      });
+  });
+}
+
+/* ---------- Lista ---------- */
+function renderLista(){
+  const orden=$('#orden').value;
+  let arr=[...items.values()].filter(visible);
+  const dist=r=>myPos?haversine(myPos,[r.lat,r.lng]):Infinity;
+  const centro=map.getCenter();const dc=r=>haversine([centro.lat,centro.lng],[r.lat,r.lng]);
+  if(orden==='dist')arr.sort((a,b)=>myPos?dist(a)-dist(b):dc(a)-dc(b));
+  else if(orden==='nombre')arr.sort((a,b)=>(a.nombre||'').localeCompare(b.nombre||'','es'));
+  else if(orden==='reciente')arr.sort((a,b)=>(b.updated_at||'').localeCompare(a.updated_at||''));
+  else arr.sort((a,b)=>(a.proxima_fecha||'9999').localeCompare(b.proxima_fecha||'9999'));
+  $('#lst-sub').textContent=`${arr.length} consultorios`+(orden==='dist'&&!myPos?' · ordenados desde el centro del mapa':'');
+  const hoy=hoyISO();
+  $('#lst').innerHTML=arr.length?arr.slice(0,400).map(r=>{
+    const e=EST[r.estado]||EST.pendiente;
+    let extra=r.ultima_visita?`Visitado ${fmtFecha(r.ultima_visita)}${r.ultima_visita_por?' por '+r.ultima_visita_por:''}`:e.nombre;
+    if(r.proxima_fecha)extra+=` · ${r.proxima_fecha<hoy?'⚠ ':''}${r.proxima_accion||'Próxima acción'}: ${r.proxima_fecha.split('-').reverse().join('/')}`;
+    const d=orden==='dist'?(myPos?fmtDist(dist(r)):''):'';
+    return `<button class="item" data-id="${esc(r.id)}"><span class="dot" style="background:${e.c}"></span><span><b>${esc(r.nombre)}</b><small>${esc([r.direccion,r.localidad].filter(Boolean).join(', ')||'Sin dirección')}</small><small>${esc(extra)}</small></span><span class="dist">${d}</span></button>`
+  }).join(''):'<div class="empty">No hay consultorios con estos filtros.<br><br>Usá el botón ⬇ para buscar consultorios en la zona del mapa, o ＋ para agregar uno a mano.</div>';
+}
+$('#orden').addEventListener('change',renderLista);
+$('#lst').addEventListener('click',e=>{const b=e.target.closest('[data-id]');if(b)abrir(b.dataset.id,true)});
+$('#btn-lista').addEventListener('click',()=>{const on=!$('#lista').classList.contains('open');if(on)renderLista();setOpen('lista',on);if(on&&window.innerWidth<900)setOpen('panel',false)});
+
+/* ---------- Búsqueda ---------- */
+let qTimer;
+$('#q').addEventListener('input',()=>{clearTimeout(qTimer);qTimer=setTimeout(buscar,250)});
+$('#q').addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();buscar(true)}if(e.key==='Escape'){$('#results').classList.add('hidden');e.target.blur()}});
+document.addEventListener('click',e=>{if(!e.target.closest('.search'))$('#results').classList.add('hidden')});
+const norm=s=>(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').toLowerCase();
+async function buscar(lugares=false){
+  const q=$('#q').value.trim();const box=$('#results');
+  if(q.length<2){box.classList.add('hidden');return}
+  const nq=norm(q);
+  const loc=[...items.values()].filter(r=>norm([r.nombre,r.direccion,r.localidad,r.notas,r.app_actual,r.conocido].join(' ')).includes(nq)).slice(0,8);
+  let html=loc.length?`<div class="sec">Consultorios</div>`+loc.map(r=>`<button data-id="${esc(r.id)}"><span class="dot" style="display:inline-block;background:${(EST[r.estado]||EST.pendiente).c};margin-right:6px"></span>${esc(r.nombre)}<small>${esc([r.direccion,r.localidad].filter(Boolean).join(', '))}</small></button>`).join(''):'';
+  html+=`<div class="sec">Lugares</div><div id="res-lugares">${lugares?'<button disabled>Buscando…</button>':`<button data-buscar="1">Buscar “${esc(q)}” en el mapa</button>`}</div>`;
+  box.innerHTML=html;box.classList.remove('hidden');
+  if(lugares)buscarLugar(q);
+}
+async function buscarLugar(q){
+  const el=$('#res-lugares');
+  try{
+    const r=await fetch(`https://nominatim.openstreetmap.org/search?format=json&limit=6&countrycodes=ar&accept-language=es&q=${encodeURIComponent(q)}`);
+    const d=await r.json();
+    if(!$('#res-lugares'))return;
+    $('#res-lugares').innerHTML=d.length?d.map(p=>`<button data-ll="${esc(p.lat)},${esc(p.lon)}" data-bb="${esc((p.boundingbox||[]).join(','))}">${esc(p.display_name.split(',').slice(0,2).join(','))}<small>${esc(p.display_name.split(',').slice(2).join(',').trim())}</small></button>`).join(''):'<button disabled>Sin resultados</button>';
+  }catch{el&&(el.innerHTML='<button disabled>No se pudo buscar (¿sin conexión?)</button>')}
+}
+$('#results').addEventListener('click',e=>{
+  const b=e.target.closest('button');if(!b)return;
+  if(b.dataset.id){$('#results').classList.add('hidden');abrir(b.dataset.id,true)}
+  else if(b.dataset.buscar){$('#results').querySelector('#res-lugares').innerHTML='<button disabled>Buscando…</button>';buscarLugar($('#q').value.trim())}
+  else if(b.dataset.ll){const bb=b.dataset.bb.split(',').map(Number);
+    if(bb.length===4&&bb.every(isFinite))map.fitBounds([[bb[0],bb[2]],[bb[1],bb[3]]],{maxZoom:17});else map.setView(b.dataset.ll.split(',').map(Number),16);
+    $('#results').classList.add('hidden');$('#q').blur()}
+});
+
+/* ---------- Mi ubicación ---------- */
+let watching=false,firstFix=true;
+function gps(){
+  if(!navigator.geolocation){toast('Este navegador no da la ubicación');return}
+  if(watching&&myPos){map.setView(myPos,Math.max(map.getZoom(),16));return}
+  toast('Buscando tu ubicación…');
+  watching=true;
+  navigator.geolocation.watchPosition(p=>{
+    myPos=[p.coords.latitude,p.coords.longitude];
+    if(!meMarker){meMarker=L.marker(myPos,{icon:L.divIcon({className:'',html:'<div class="me-dot"></div>',iconSize:[18,18]}),interactive:false,zIndexOffset:1000}).addTo(map);meCircle=L.circle(myPos,{radius:p.coords.accuracy,weight:0,fillColor:'#1a73e8',fillOpacity:.1,interactive:false}).addTo(map)}
+    else{meMarker.setLatLng(myPos);meCircle.setLatLng(myPos).setRadius(p.coords.accuracy)}
+    if(firstFix){firstFix=false;map.setView(myPos,16)}
+  },err=>{watching=false;toast(err.code===1?'Permiso de ubicación denegado. Activalo en el navegador.':'No se pudo obtener la ubicación')},{enableHighAccuracy:true,maximumAge:10000});
+}
+$('#btn-gps').addEventListener('click',gps);
+
+/* ---------- Agregar a mano ---------- */
+function setAddMode(on){addMode=on;$('#addhint').classList.toggle('hidden',!on);map.getContainer().style.cursor=on?'crosshair':''}
+$('#fab-add').addEventListener('click',()=>{setAddMode(!addMode);if(addMode&&window.innerWidth<900){setOpen('panel',false);setOpen('lista',false)}});
+$('#add-cancel').addEventListener('click',()=>setAddMode(false));
+$('#add-here').addEventListener('click',()=>{if(!myPos){gps();toast('Esperá a que aparezca tu ubicación y tocá de nuevo');return}nuevoEn(myPos[0],myPos[1])});
+map.on('click',e=>{if(addMode)nuevoEn(e.latlng.lat,e.latlng.lng)});
+
+async function nuevoEn(lat,lng){
+  setAddMode(false);
+  const tmp=L.circleMarker([lat,lng],{radius:10,color:'#fff',weight:2,fillColor:'#0f6e6e',fillOpacity:1}).addTo(map);
+  let dir='',loc='';
+  const pide=modal(`<h3>Nuevo consultorio</h3>
+    <label class="fl">Nombre<input id="n-nombre" placeholder="Ej: Consultorio Castelli"></label>
+    <label class="fl">Dirección / entre calles<input id="n-dir" placeholder="Buscando dirección…"></label>
+    <label class="fl">Localidad<input id="n-loc"></label>
+    <div class="row"><button class="btn" data-a="no">Cancelar</button><button class="btn pri" data-a="ok">Crear</button></div>`,(box,close)=>{
+      box.addEventListener('click',async e=>{
+        const a=e.target.closest('[data-a]');if(!a)return;
+        if(a.dataset.a==='no'){map.removeLayer(tmp);return close()}
+        a.disabled=true;
+        try{
+          const r=await store.insert({nombre:box.querySelector('#n-nombre').value.trim()||'Consultorio sin nombre',direccion:box.querySelector('#n-dir').value.trim()||null,localidad:box.querySelector('#n-loc').value.trim()||null,lat,lng,estado:'pendiente',creado_por:me.name,actualizado_por:me.name});
+          map.removeLayer(tmp);close();upsertLocal(r);renderFiltros();renderStats();abrir(r.id);toast('Consultorio agregado');
+        }catch(err){a.disabled=false;toast('Error: '+(err.message||err))}
+      });
+      box.addEventListener('keydown',e=>{if(e.key==='Enter'&&e.target.tagName==='INPUT'){e.preventDefault();box.querySelector('[data-a=ok]').click()}});
+    });
+  try{
+    const d=await (await fetch(`https://nominatim.openstreetmap.org/reverse?format=json&lat=${lat}&lon=${lng}&accept-language=es&zoom=18`)).json();
+    const a=d.address||{};
+    dir=[a.road,a.house_number].filter(Boolean).join(' ');loc=a.city||a.town||a.village||a.municipality||'';
+    const id=$('#n-dir'),il=$('#n-loc');
+    if(id&&!id.value)id.value=dir;if(il&&!il.value)il.value=loc;if(id)id.placeholder='';
+  }catch{const id=$('#n-dir');if(id)id.placeholder=''}
+}
+
+/* ---------- Importar desde OpenStreetMap / Google ---------- */
+function cercaDeExistente(lat,lng){for(const r of items.values())if(haversine([lat,lng],[r.lat,r.lng])<30)return true;return false}
+
+async function fromOSM(b){
+  const bb=`${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
+  const q=`[out:json][timeout:30];(nwr["amenity"="dentist"](${bb});nwr["healthcare"="dentist"](${bb});nwr["healthcare:speciality"~"dentist|orthodontics"](${bb}););out center tags;`;
+  const res=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
+  if(!res.ok)throw new Error('OpenStreetMap respondió '+res.status);
+  const d=await res.json();
+  return d.elements.map(el=>{const t=el.tags||{};const lat=el.lat??el.center?.lat,lng=el.lon??el.center?.lon;if(lat==null)return null;
+    return {ext_id:`osm:${el.type}/${el.id}`,nombre:t.name||'Consultorio odontológico',direccion:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' ')||null,localidad:t['addr:city']||null,telefono:t.phone||t['contact:phone']||null,web:t.website||t['contact:website']||t['contact:instagram']||null,email:t.email||t['contact:email']||null,lat,lng}}).filter(Boolean);
+}
+let gmapsLoading=null;
+function cargarGoogle(){
+  if(window.google?.maps?.importLibrary)return Promise.resolve();
+  if(gmapsLoading)return gmapsLoading;
+  gmapsLoading=new Promise((res,rej)=>{window.__gmInit=res;const s=document.createElement('script');
+    s.src=`https://maps.googleapis.com/maps/api/js?key=${encodeURIComponent(CFG.GOOGLE_MAPS_KEY)}&v=weekly&loading=async&language=es&region=AR&callback=__gmInit`;
+    s.onerror=()=>{gmapsLoading=null;rej(new Error('No se pudo cargar Google Maps'))};document.head.appendChild(s)});
+  return gmapsLoading;
+}
+async function fromGoogle(b, progreso){
+  await cargarGoogle();
+  const {Place}=await google.maps.importLibrary('places');
+  // Google devuelve máx. 20 por búsqueda: dividimos la zona en celdas
+  const n=map.getZoom()>=15?1:map.getZoom()>=13?2:3;
+  const dLat=(b.getNorth()-b.getSouth())/n,dLng=(b.getEast()-b.getWest())/n;
+  const consultas=['consultorio odontológico','dentista','centro odontológico'];
+  const out=new Map();let hechas=0,total=n*n*consultas.length;
+  for(let i=0;i<n;i++)for(let j=0;j<n;j++){
+    const cell={south:b.getSouth()+i*dLat,north:b.getSouth()+(i+1)*dLat,west:b.getWest()+j*dLng,east:b.getWest()+(j+1)*dLng};
+    for(const textQuery of consultas){
+      const {places}=await Place.searchByText({textQuery,fields:['id','displayName','formattedAddress','location','nationalPhoneNumber','websiteURI','types'],locationRestriction:cell,maxResultCount:20,language:'es',region:'ar'});
+      for(const p of places||[]){
+        if(out.has(p.id))continue;
+        const addr=(p.formattedAddress||'').split(',').map(s=>s.trim());
+        out.set(p.id,{ext_id:'g:'+p.id,nombre:p.displayName||'Consultorio odontológico',direccion:addr[0]||null,localidad:(addr[1]||'').replace(/^[A-Z]?\d{4}[A-Z]{0,3}\s*/,'')||null,telefono:p.nationalPhoneNumber||null,web:p.websiteURI||null,lat:p.location.lat(),lng:p.location.lng()});
+      }
+      progreso(++hechas,total);
+    }
+  }
+  return [...out.values()];
+}
+function importar(){
+  const hayGoogle=!!CFG.GOOGLE_MAPS_KEY;
+  modal(`<h3>Buscar consultorios en esta zona</h3>
+    <p>Trae los consultorios odontológicos que aparecen en el área visible del mapa y los suma a la lista compartida. No duplica los que ya están.</p>
+    <label class="fl">Fuente<select id="i-src">${hayGoogle?'<option value="google">Google Maps (más completo)</option>':''}<option value="osm">OpenStreetMap (gratis)</option>${hayGoogle?'<option value="ambos">Ambas</option>':''}</select></label>
+    ${hayGoogle?'':'<p style="font-size:13px">OpenStreetMap puede no tener todos los consultorios del valle. Los que falten los agregás con ＋. Para traer los de Google, configurá una clave (ver LEEME).</p>'}
+    <div class="err" id="i-msg" style="color:var(--mute)"></div>
+    <div class="row"><button class="btn" data-a="no">Cerrar</button><button class="btn pri" data-a="ok">Buscar</button></div>`,(box,close)=>{
+      const msg=box.querySelector('#i-msg');
+      box.addEventListener('click',async e=>{
+        const a=e.target.closest('[data-a]');if(!a)return;
+        if(a.dataset.a==='no')return close();
+        if(map.getZoom()<12){msg.textContent='Acercá más el mapa (a nivel ciudad) para buscar.';return}
+        a.disabled=true;
+        const src=box.querySelector('#i-src').value;const b=map.getBounds();
+        try{
+          let encontrados=[];
+          if(src!=='google'){msg.textContent='Buscando en OpenStreetMap…';encontrados=encontrados.concat(await fromOSM(b))}
+          if(src!=='osm'){msg.textContent='Buscando en Google…';encontrados=encontrados.concat(await fromGoogle(b,(h,t)=>msg.textContent=`Buscando en Google… ${h}/${t}`))}
+          const nuevos=[];
+          for(const r of encontrados){if(cercaDeExistente(r.lat,r.lng))continue;if(nuevos.some(x=>haversine([x.lat,x.lng],[r.lat,r.lng])<30))continue;nuevos.push({...r,estado:'pendiente',creado_por:me.name,actualizado_por:me.name})}
+          msg.textContent='Guardando…';
+          const ins=await store.insertMany(nuevos);
+          for(const r of ins)upsertLocal(r);
+          redrawAll();
+          msg.textContent=`Encontrados: ${encontrados.length}. Nuevos agregados: ${ins.length}.`;
+          a.disabled=false;a.textContent='Buscar de nuevo';
+        }catch(err){console.error(err);a.disabled=false;msg.textContent='Error: '+(err.message||err)}
+      });
+  });
+}
+$('#btn-import').addEventListener('click',importar);
+
+/* ---------- Menú, resumen, exportar ---------- */
+$('#btn-menu').addEventListener('click',e=>{e.stopPropagation();const m=$('#menu');
+  if(!m.classList.contains('hidden')){m.classList.add('hidden');return}
+  m.innerHTML=`<div class="who"><b>${esc(me.name)}</b>${MODO_LOCAL?'Modo local (solo este navegador)':'Datos compartidos en línea'}</div>
+    <button data-m="resumen">Resumen del equipo</button>
+    <button data-m="csv">Descargar planilla (CSV)</button>
+    ${MODO_LOCAL?'<button data-m="nombre">Cambiar mi nombre</button><button data-m="json">Copia de seguridad (JSON)</button>':'<button data-m="salir">Cerrar sesión</button>'}`;
+  m.classList.remove('hidden');
+});
+document.addEventListener('click',e=>{if(!e.target.closest('#menu')&&!e.target.closest('#btn-menu'))$('#menu').classList.add('hidden')});
+$('#menu').addEventListener('click',async e=>{
+  const b=e.target.closest('[data-m]');if(!b)return;$('#menu').classList.add('hidden');
+  const a=b.dataset.m;
+  if(a==='resumen')verResumen();
+  if(a==='csv')exportarCSV();
+  if(a==='json')descargar('consultorios-backup.json',JSON.stringify(LS.get('mc_data',{}),null,1),'application/json');
+  if(a==='nombre')pedirNombre(true);
+  if(a==='salir'){await sb.auth.signOut();location.reload()}
+});
+function descargar(nombre,texto,tipo){const blob=new Blob([texto],{type:tipo});const u=URL.createObjectURL(blob);const a=document.createElement('a');a.href=u;a.download=nombre;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),2000)}
+function exportarCSV(){
+  const cols=['nombre','estado','direccion','localidad','telefono','email','web','odontologos','secretarias','sillones','especialidades','gestion','app_actual','decisor','conocido','horario','proxima_accion','proxima_fecha','asignado_a','ultima_visita','ultima_visita_por','notas','lat','lng'];
+  const q=v=>{v=v==null?'':String(v);if(/^[=+\-@]/.test(v))v="'"+v;return /[",\n;]/.test(v)?'"'+v.replace(/"/g,'""')+'"':v};
+  const rows=[...items.values()].map(r=>cols.map(c=>q(c==='estado'?(EST[r.estado]||EST.pendiente).nombre:r[c])).join(','));
+  descargar(`consultorios-${hoyISO()}.csv`,'﻿'+cols.join(',')+'\n'+rows.join('\n'),'text/csv');
+}
+async function verResumen(){
+  const arr=[...items.values()];
+  let vs=[];try{vs=await store.allVisits()}catch{}
+  const porEstado=ESTADOS.map(e=>({e,n:arr.filter(r=>(r.estado||'pendiente')===e.id).length}));
+  const max=Math.max(1,...porEstado.map(x=>x.n));
+  const porUser={};for(const v of vs){porUser[v.usuario||'—']=(porUser[v.usuario||'—']||0)+1}
+  const semana=vs.filter(v=>Date.now()-new Date(v.fecha)<7*864e5).length;
+  const hoy=hoyISO();
+  const pend=arr.filter(r=>r.proxima_fecha&&r.proxima_fecha<=hoy&&!['cliente','no','cerrado'].includes(r.estado));
+  modal(`<h3>Resumen</h3>
+    <p>${arr.length} consultorios cargados · ${vs.length} visitas registradas (${semana} esta semana)</p>
+    ${porEstado.map(({e,n})=>`<div style="display:flex;align-items:center;gap:8px;margin:5px 0;font-size:13px"><span style="width:120px">${esc(e.nombre)}</span><span style="flex:1;background:var(--bg2);border-radius:4px;height:14px"><i style="display:block;height:100%;width:${n/max*100}%;background:${e.c};border-radius:4px"></i></span><b style="width:28px;text-align:right">${n}</b></div>`).join('')}
+    <h3 style="margin-top:16px;font-size:15px">Visitas por persona</h3>
+    ${Object.keys(porUser).length?Object.entries(porUser).map(([u,n])=>`<div style="display:flex;justify-content:space-between;padding:4px 0">${esc(u)}<b>${n}</b></div>`).join(''):'<p>Sin visitas todavía.</p>'}
+    <h3 style="margin-top:16px;font-size:15px">Acciones vencidas o para hoy (${pend.length})</h3>
+    ${pend.length?pend.slice(0,30).map(r=>`<button class="item" style="padding:8px 0" data-id="${esc(r.id)}"><span class="dot" style="background:${(EST[r.estado]||EST.pendiente).c}"></span><span><b>${esc(r.nombre)}</b><small>${esc(r.proxima_accion||'Seguimiento')} · ${esc(r.proxima_fecha.split('-').reverse().join('/'))}</small></span></button>`).join(''):'<p>Nada pendiente.</p>'}
+    <div class="row"><button class="btn" data-a="no">Cerrar</button></div>`,(box,close)=>{
+      box.addEventListener('click',e=>{if(e.target.closest('[data-a]'))close();const it=e.target.closest('[data-id]');if(it){close();abrir(it.dataset.id,true)}});
+  });
+}
+
+/* ---------- Tiempo real ---------- */
+function onCambio(tabla,p){
+  if(tabla==='visitas'){if(p.new?.consultorio_id===openId)cargarVisitas(openId);return}
+  if(p.eventType==='DELETE'){borrarLocal(p.old.id);if(openId===p.old.id)setOpen('panel',false);return}
+  const r=p.new;const antes=items.get(r.id);
+  upsertLocal(r);renderFiltros();renderStats();
+  if(r.id===openId){
+    renderHead();
+    const foco=document.activeElement?.closest?.('#p-body');
+    if(!foco){renderPanel();cargarVisitas(r.id)}
+    else document.querySelectorAll('#p-estados button').forEach(b=>b.classList.toggle('on',b.dataset.e===r.estado));
+  }
+  if(!antes&&r.creado_por&&r.creado_por!==me.name)toast(`${r.creado_por} agregó ${r.nombre}`);
+}
+
+/* ---------- Inicio ---------- */
+async function cargar(){
+  try{
+    const rows=await store.list();
+    items.clear();for(const r of rows)items.set(r.id,r);
+    redrawAll();
+    if(!rows.length)setTimeout(()=>toast('Tocá ⬇ para traer los consultorios de esta zona, o ＋ para agregar uno',5000),600);
+  }catch(err){console.error(err);toast('No se pudieron cargar los datos: '+(err.message||err),6000)}
+}
+function pedirNombre(cambiar=false){
+  return new Promise(res=>{
+    modal(`<h3>${cambiar?'Cambiar nombre':'¿Quién sos?'}</h3><p>Tu nombre queda registrado en cada visita y cambio.</p>
+      <label class="fl">Nombre<input id="nm" value="${esc(me.name)}" autocomplete="name"></label>
+      <div class="row"><button class="btn pri" data-a="ok">Listo</button></div>`,(box,close)=>{
+        const ok=()=>{const v=box.querySelector('#nm').value.trim();if(!v)return;me.name=v;LS.set('mc_nombre',v);close();res()};
+        box.addEventListener('click',e=>{if(e.target.closest('[data-a]'))ok()});
+        box.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();ok()}});
+      });
+  });
+}
+
+let sb=null;
+async function iniciar(){
+  if(MODO_LOCAL){
+    store=localStore();
+    me.name=LS.get('mc_nombre','');
+    if(!me.name)await pedirNombre();
+    await cargar();
+    return;
+  }
+  sb=supabase.createClient(CFG.SUPABASE_URL,CFG.SUPABASE_ANON_KEY);
+  store=supaStore(sb);
+  const {data:{session}}=await sb.auth.getSession();
+  if(!session){mostrarLogin();return}
+  arrancarCon(session.user);
+}
+async function arrancarCon(user){
+  me.name=user.user_metadata?.name||user.email.split('@')[0];
+  $('#login').classList.add('hidden');
+  await cargar();
+  store.subscribe(onCambio);
+}
+function mostrarLogin(){
+  const L_=$('#login');L_.classList.remove('hidden');
+  let modo='in';
+  L_.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{modo=b.dataset.tab;L_.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('on',x===b));$('#l-nombre').classList.toggle('hidden',modo!=='up');$('#li-go').textContent=modo==='up'?'Crear cuenta':'Entrar';$('#li-pass').autocomplete=modo==='up'?'new-password':'current-password'}));
+  $('#login-form').addEventListener('submit',async e=>{
+    e.preventDefault();const err=$('#li-err');err.textContent='';
+    const email=$('#li-email').value.trim(),password=$('#li-pass').value;
+    $('#li-go').disabled=true;
+    try{
+      if(modo==='up'){
+        const nombre=$('#li-nombre').value.trim();if(!nombre)throw new Error('Poné tu nombre');
+        const {data,error}=await sb.auth.signUp({email,password,options:{data:{name:nombre}}});if(error)throw error;
+        if(!data.session){err.style.color='var(--brand)';err.textContent='Te mandamos un email para confirmar la cuenta. Confirmalo y después entrá.';$('#li-go').disabled=false;return}
+        arrancarCon(data.user);
+      }else{
+        const {data,error}=await sb.auth.signInWithPassword({email,password});if(error)throw error;
+        arrancarCon(data.user);
+      }
+    }catch(ex){err.style.color='';err.textContent=ex.message==='Invalid login credentials'?'Email o contraseña incorrectos':ex.message;$('#li-go').disabled=false}
+  });
+}
+iniciar();
+if('serviceWorker' in navigator && location.protocol==='https:')navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
