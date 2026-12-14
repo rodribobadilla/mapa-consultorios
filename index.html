@@ -671,9 +671,19 @@ function cercaDeExistente(lat,lng){for(const r of items.values())if(haversine([l
 async function fromOSM(b){
   const bb=`${b.getSouth()},${b.getWest()},${b.getNorth()},${b.getEast()}`;
   const q=`[out:json][timeout:30];(nwr["amenity"="dentist"](${bb});nwr["healthcare"="dentist"](${bb});nwr["healthcare:speciality"~"dentist|orthodontics"](${bb}););out center tags;`;
-  const res=await fetch('https://overpass-api.de/api/interpreter',{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'}});
-  if(!res.ok)throw new Error('OpenStreetMap respondió '+res.status);
-  const d=await res.json();
+  // Los servidores públicos de OpenStreetMap a veces están saturados: probamos varios
+  const servidores=['https://overpass-api.de/api/interpreter','https://overpass.private.coffee/api/interpreter','https://overpass.kumi.systems/api/interpreter','https://maps.mail.ru/osm/tools/overpass/api/interpreter'];
+  let d=null,ultimo='';
+  for(const url of servidores){
+    const ctl=new AbortController();const t=setTimeout(()=>ctl.abort(),35000);
+    try{
+      const res=await fetch(url,{method:'POST',body:'data='+encodeURIComponent(q),headers:{'Content-Type':'application/x-www-form-urlencoded'},signal:ctl.signal});
+      if(!res.ok){ultimo='respondió '+res.status;continue}
+      d=await res.json();break;
+    }catch(e){ultimo=e.name==='AbortError'?'tardó demasiado':'no responde'}
+    finally{clearTimeout(t)}
+  }
+  if(!d)throw new Error('Los servidores de OpenStreetMap están saturados ('+ultimo+'). Probá de nuevo en unos minutos.');
   return d.elements.map(el=>{const t=el.tags||{};const lat=el.lat??el.center?.lat,lng=el.lon??el.center?.lon;if(lat==null)return null;
     return {ext_id:`osm:${el.type}/${el.id}`,nombre:t.name||'Consultorio odontológico',direccion:[t['addr:street'],t['addr:housenumber']].filter(Boolean).join(' ')||null,localidad:t['addr:city']||null,telefono:t.phone||t['contact:phone']||null,web:t.website||t['contact:website']||t['contact:instagram']||null,email:t.email||t['contact:email']||null,lat,lng}}).filter(Boolean);
 }

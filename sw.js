@@ -1,5 +1,5 @@
 // Guarda la app en el celular para que abra rápido y aunque haya poca señal.
-const CACHE='consultorios-v1';
+const CACHE='consultorios-v2';
 const APP=['./','index.html','config.js','manifest.json','icon.svg','icon-192.png','icon-512.png','apple-touch-icon.png',
   'https://unpkg.com/leaflet@1.9.4/dist/leaflet.css','https://unpkg.com/leaflet@1.9.4/dist/leaflet.js',
   'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.45.4/dist/umd/supabase.js'];
